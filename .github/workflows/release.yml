@@ -47,6 +47,9 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.app
+        
       - name: Build and test
         run: |
           swift build -c release
