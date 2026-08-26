@@ -103,6 +103,7 @@ Three things to notice: `@Strict` properties compile to plain `try container.dec
 |---|---|---|---|
 | *(none)* / `@NilOnFailure` | `T?`, `[T?]`, `[T?]?`, `[K: V?]`, `[K: V?]?` | `nil` exactly where it broke | never |
 | `@DropOnFailure` | `[T]`, `[K: V]` | element/entry removed | never |
+| `@DefaultOnFailure` | `T`, `T?`, `[T]`, `[T]?`, `[K: V]`, `[K: V]?` — with a written default (`= …`) | the property's default value | never |
 | `@Strict` | any type | throws | **yes — the only way** |
 
 ### `@NilOnFailure` — nil where it broke
@@ -122,6 +123,20 @@ if documents.count != documents.compactMap({ $0 }).count {
 For `[T]` only. Failed elements (any reason, including `null`) are removed; survivors keep their order. The result is a clean non-optional array with zero `nil` handling at call sites — at the cost of erasing all in-value evidence that anything was dropped.
 
 Dropping is a product decision, which is why it is **never applied by default**. Good fit: decorative lists — banners, tiles, recommendations. Poor fit: anything representing obligations or completeness (a required-documents checklist, a payment breakdown) — silently dropping an entry the user must act on misleads them. For those, prefer `@NilOnFailure` on `[T?]`.
+
+### `@DefaultOnFailure` — your value where it broke
+
+Whole-value leniency like `@NilOnFailure`, except the fallback is the property's own initializer value instead of `nil` — which is why it works on **non-optional** types, and why call sites never see an optional. The property must be a `var` with a written default:
+
+```swift
+@DefaultOnFailure var retries: Int = 3            // missing / null / broken → 3
+@DefaultOnFailure var tags: [String] = []         // any failed element → []
+@DefaultOnFailure var limits: [String: Int] = [:] // any failed entry → [:]
+```
+
+Missing key or a decoding failure → the default (reported); JSON `null` → the default (silent, intentional null). On collections the leniency is **whole-collection**: the array or dictionary decodes strictly as one value, so a single failed element replaces the *entire* collection with the default. For per-element leniency use `@NilOnFailure` on `[T?]` / `[K: V?]` or `@DropOnFailure` instead — for the same reason, optional-element shapes (`[T?]`, `[K: V?]`, …) are not supported here. On an already-optional `T?`, the property can never be `nil` after decoding, so the written optionality is redundant.
+
+One caution: unlike `@NilOnFailure`, the fallback is indistinguishable from a decoded value at call sites — `retries == 3` doesn't tell you whether the payload said `3` or broke. The evidence lives only in the debug log, so reach for this where the default is genuinely a valid value, not a sentinel you plan to check for.
 
 ### `@Strict` — synthesized behavior, on purpose
 

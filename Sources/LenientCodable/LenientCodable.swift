@@ -14,8 +14,8 @@ import Foundation
 /// property is lenient by default** (`@NilOnFailure` semantics) and strictness is
 /// an explicit, per-property opt-in via `@Strict`.
 ///
-/// The three property annotations (`@NilOnFailure`, `@DropOnFailure`, `@Strict`)
-/// are inert peer macros: they expand to nothing and exist only so the
+/// The four property annotations (`@NilOnFailure`, `@DropOnFailure`,
+/// `@DefaultOnFailure`, `@Strict`) are inert peer macros: they expand to nothing and exist only so the
 /// type-level macro can read them off each property's attribute list during its
 /// own expansion. They add zero runtime footprint and leave the
 /// stored property types untouched, so `Equatable`/`Hashable`/memberwise-init
@@ -153,6 +153,50 @@ public macro DropOnFailure() = #externalMacro(
 ///   error digest.
 @attached(peer)
 public macro Strict() = #externalMacro(
+    module: "LenientCodableMacros",
+    type: "MarkerMacro"
+)
+
+/// Your value where it broke. Never fails the decode.
+///
+/// Whole-value leniency like `@NilOnFailure`, except the fallback is the
+/// property's own initializer value instead of `nil` — which is why it works
+/// on **non-optional** types, and why call sites never see an optional. The
+/// property must be a `var` with a written default value (a missing default
+/// is a compile error); the macro decodes leniently and substitutes that
+/// value on any failure:
+///
+/// ```swift
+/// @DefaultOnFailure var retries: Int = 3
+/// // expands to:
+/// self.retries = LenientDecoding.nilOnFailure(Int.self, in: container, forKey: .retries, decoder: decoder) ?? 3
+/// ```
+///
+/// Valid shapes and behavior:
+/// - `T` — missing key → default (reported); JSON `null` → default (silent,
+///   intentional null); any decoding failure → default (reported).
+/// - `T?` — as `T`. The property can never be `nil` after decoding, so the
+///   written optionality is redundant (compile warning, with a fix-it to
+///   drop the `?`).
+/// - `[T]` / `[K: V]` — **whole-collection** leniency: the collection
+///   decodes strictly as one value, and *any* failed element or entry
+///   replaces the *entire* collection with the default. For per-element
+///   leniency use `@NilOnFailure` on `[T?]` / `[K: V?]` or `@DropOnFailure`.
+/// - `[T]?` / `[K: V]?` — as above; the optionality is redundant (same
+///   warning).
+///
+/// Not supported (compile error + fix-its): optional elements or values
+/// (`[T?]`, `[T?]?`, `[K: V?]`, `[K: V?]?`) — those shapes already have a
+/// nil-shaped hole at every slot, so `@NilOnFailure` covers them; a
+/// whole-collection default adds nothing.
+///
+/// Unlike `@NilOnFailure`, the fallback is indistinguishable from a decoded
+/// value at call sites — `retries == 3` doesn't tell you whether the payload
+/// said `3` or broke. The evidence lives only in the debug log, so prefer
+/// this annotation where the default is genuinely a valid value, not a
+/// sentinel you plan to check for.
+@attached(peer)
+public macro DefaultOnFailure() = #externalMacro(
     module: "LenientCodableMacros",
     type: "MarkerMacro"
 )

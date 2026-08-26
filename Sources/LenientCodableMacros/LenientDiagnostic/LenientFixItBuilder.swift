@@ -15,7 +15,7 @@ import SwiftDiagnostics
 /// change to satisfy the macro:
 ///
 /// - **Type rewrites** — reshape the property's declared type so the current
-///   strategy becomes valid: ``makeOptional(_:)``,
+///   strategy becomes valid: ``makeOptional(_:)``, ``makePlain(_:)``,
 ///   ``makeElementsOptional(_:element:)``,
 ///   ``makeElementsOptionalKeepingOuter(_:element:)``,
 ///   ``makePlainArray(_:element:)``, and their dictionary counterparts
@@ -44,6 +44,18 @@ enum LenientFixItHelperMethods {
     static func makeOptional(_ binding: PatternBindingSyntax) -> FixIt? {
         guard let old = binding.typeAnnotation?.type else { return nil }
         let new = preservingTrivia(TypeSyntax(OptionalTypeSyntax(wrappedType: old.trimmed)), from: old)
+        return replaceType(old: old, new: new)
+    }
+
+    /// `T?` → `T` — strips the whole-value optionality that
+    /// `@DefaultOnFailure` makes redundant (a failed decode falls back to the
+    /// default, never to `nil`). Attached to the `redundantOptionalValue`
+    /// warning. Returns `nil` when the type has no outer optional to strip —
+    /// a fix-it must never offer a no-op rewrite.
+    static func makePlain(_ binding: PatternBindingSyntax) -> FixIt? {
+        guard let old = binding.typeAnnotation?.type else { return nil }
+        guard let optionalType = old.as(OptionalTypeSyntax.self) else { return nil }
+        let new = preservingTrivia(optionalType.wrappedType, from: old)
         return replaceType(old: old, new: new)
     }
 

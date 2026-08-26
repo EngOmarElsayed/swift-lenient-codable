@@ -7,9 +7,9 @@
 
 import Foundation
 
-/// The recognition table for the three property annotations
-/// `@LenientDecodable` understands: `@NilOnFailure`, `@DropOnFailure`, and
-/// `@Strict`.
+/// The recognition table for the four property annotations
+/// `@LenientDecodable` understands: `@NilOnFailure`, `@DropOnFailure`,
+/// `@DefaultOnFailure`, and `@Strict`.
 ///
 /// The annotations themselves are inert peer macros (`MarkerMacro` expands
 /// to nothing) — their entire meaning is produced *here*, when the
@@ -41,6 +41,11 @@ enum MarkerAnnotation: String, CaseIterable {
     /// on any type, and the only way a decode of the struct can fail.
     case strict = "Strict"
 
+    /// `@DefaultOnFailure` — whole-value leniency that falls back to the
+    /// property's own initializer value instead of `nil`, so it applies to
+    /// non-optional types. Requires a written default (`var x: Int = 3`).
+    case defaultOnFailure = "DefaultOnFailure"
+
     /// The decoding strategy this annotation selects for its property.
     ///
     /// A `MarkerAnnotation` only exists when the user *wrote* the attribute,
@@ -52,11 +57,13 @@ enum MarkerAnnotation: String, CaseIterable {
     var strategy: StoredPropertyStrategy {
         switch self {
         case .nilOnFailure:
-                return .nilOnFailure(implicit: false)
+            return .nilOnFailure(implicit: false)
         case .dropOnFailure:
             return .dropOnFailure
         case .strict:
             return .strict
+        case .defaultOnFailure:
+            return .defaultOnFailure
         }
     }
 }

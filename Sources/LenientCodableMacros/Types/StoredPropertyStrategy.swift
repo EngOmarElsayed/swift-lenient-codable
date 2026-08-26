@@ -36,6 +36,12 @@ enum StoredPropertyStrategy {
     /// never a default — strictness is an explicit choice per property.
     case strict
 
+    /// The property's own initializer value where it broke. Like
+    /// ``dropOnFailure``, never applied by defaulting — the fallback value is
+    /// a product decision, so both the annotation and the default must be
+    /// written (`@DefaultOnFailure var retries: Int = 3`).
+    case defaultOnFailure
+
     /// The comment `buildInitFromDecoder` places above an implicitly-lenient
     /// property's decoding line, so a reader of the expanded code can tell
     /// defaulted leniency from written `@NilOnFailure`:
