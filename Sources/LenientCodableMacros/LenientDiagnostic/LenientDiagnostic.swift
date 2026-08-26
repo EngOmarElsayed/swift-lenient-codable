@@ -27,8 +27,8 @@ import SwiftDiagnostics
 ///   don't fit together (everything else), diagnosed per property so a struct
 ///   with three bad properties gets three diagnostics, not one.
 ///
-/// All cases are errors except ``redundantConformance``, which is a warning —
-/// see ``severity``.
+/// All cases are errors except ``redundantConformance`` and
+/// ``redundantOptionalValue``, which are warnings — see ``severity``.
 enum LenientDiagnostic: DiagnosticMessage {
     // Type-level
 
@@ -59,7 +59,8 @@ enum LenientDiagnostic: DiagnosticMessage {
     // Property-level
 
     /// One property carries two or more marker annotations (`@NilOnFailure`,
-    /// `@DropOnFailure`, `@Strict`) whose strategies contradict each other.
+    /// `@DropOnFailure`, `@DefaultOnFailure`, `@Strict`) whose strategies
+    /// contradict each other.
     /// Anchored at the second annotation; the message lists every annotation
     /// found, in source order.
     case multipleAnnotations(annotations: [String])
@@ -81,6 +82,30 @@ enum LenientDiagnostic: DiagnosticMessage {
     /// present), switch to `@DropOnFailure` (plain `[T]` only), or opt out
     /// with `@Strict`. Same `implicit` wording rule as ``requiresOptional(implicit:)``.
     case arrayRequiresOptionalElements(implicit: Bool)
+
+    /// `@DefaultOnFailure` on a property with no written initializer — there
+    /// is no value to fall back to when decoding fails. Anchored at the
+    /// annotation. No fix-its: the macro can't invent a meaningful default.
+    case requiresDefaultValue
+
+    /// `@DefaultOnFailure` on an optional shape (`T?`, `[T]?`, `[K: V]?`) —
+    /// a failed decode falls back to the default, never to `nil`, so the
+    /// written optionality is dead weight at every call site. The only
+    /// warning besides ``redundantConformance``: the code still decodes
+    /// correctly. Fix-it: drop the outer `?`.
+    case redundantOptionalValue
+
+    /// `@DefaultOnFailure` on `[T?]` or `[T?]?` — optional elements already
+    /// give every slot a nil-shaped hole, which is `@NilOnFailure`'s job; a
+    /// whole-collection default adds nothing over it. Fix-its: make it a
+    /// plain `[T]`, or replace with `@NilOnFailure` to keep the `nil`
+    /// placeholders.
+    case defaultRequiresNonOptionalElements
+
+    /// `@DefaultOnFailure` on `[K: V?]` or `[K: V?]?` — same rule as
+    /// ``defaultRequiresNonOptionalElements``, for dictionary values.
+    /// Fix-its: make it a plain `[K: V]`, or replace with `@NilOnFailure`.
+    case defaultRequiresNonOptionalValues
 
     /// `@DropOnFailure` on something that is neither an array nor a
     /// dictionary (`T` or `T?`) — there is nothing to drop. Fix-it: replace
@@ -183,6 +208,18 @@ enum LenientDiagnostic: DiagnosticMessage {
 
         case .missingTypeAnnotation:
             return "'@LenientDecodable' requires an explicit type annotation on stored properties"
+
+        case .requiresDefaultValue:
+            return "'@DefaultOnFailure' requires a default value — declare one with '= value'"
+
+        case .redundantOptionalValue:
+            return "'@DefaultOnFailure' already falls back to the default value when decoding fails — the optional is redundant"
+
+        case .defaultRequiresNonOptionalElements:
+            return "'@DefaultOnFailure' requires non-optional elements — use '@NilOnFailure' to keep null placeholders"
+
+        case .defaultRequiresNonOptionalValues:
+            return "'@DefaultOnFailure' requires non-optional values — use '@NilOnFailure' to keep null placeholders"
         }
     }
 
@@ -198,16 +235,17 @@ enum LenientDiagnostic: DiagnosticMessage {
         return MessageID(domain: "LenientCodable", id: id)
     }
 
-    /// `.error` for every case except ``redundantConformance``.
+    /// `.error` for every case except ``redundantConformance`` and
+    /// ``redundantOptionalValue``.
     ///
     /// The line is deliberate: an error means "this would decode wrongly or
     /// not compile" (the generated `init(from:)` would collide, or a leniency
     /// strategy has no valid representation in the declared type), while the
-    /// one warning flags something merely redundant that still behaves
+    /// two warnings flag something merely redundant that still behaves
     /// correctly.
     var severity: DiagnosticSeverity {
         switch self {
-        case .redundantConformance:
+        case .redundantConformance, .redundantOptionalValue:
             return .warning
         default:
             return .error

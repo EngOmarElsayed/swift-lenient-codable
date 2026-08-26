@@ -9,13 +9,14 @@ import SwiftSyntax
 import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 
-/// The shared, deliberately inert implementation behind all three property
-/// annotations: `@NilOnFailure`, `@DropOnFailure`, and `@Strict`.
+/// The shared, deliberately inert implementation behind all four property
+/// annotations: `@NilOnFailure`, `@DropOnFailure`, `@DefaultOnFailure`, and
+/// `@Strict`.
 ///
 /// The annotations exist so that `@LenientDecodable` can *read them off the
 /// attribute list* during its own expansion (via `MarkerAnnotation`) — they
 /// carry information, not behavior. But an attached macro must be backed by
-/// *some* implementation for the attribute to be legal Swift, so all three
+/// *some* implementation for the attribute to be legal Swift, so all four
 /// declarations in the `LenientCodable` module point here, and the expansion
 /// intentionally returns nothing.
 ///

@@ -23,12 +23,17 @@ import Foundation
 /// | `.strict` | ``strictRequired(type:)`` | ``strictOptional(wrapped:)`` | ``strictRequired(type:)`` | ``strictRequired(type:)`` | ``strictOptional(wrapped:)`` | ``strictOptional(wrapped:)`` |
 /// | `.nilOnFailure` | ❌ | ``nilOnFailureValue(wrapped:)`` | ❌ | ``nilPadding(element:)`` | ❌ | ``nilPaddingOptionalArray(element:)`` |
 /// | `.dropOnFailure` | ❌ | ❌ | ``dropOnFailure(element:)`` | ❌ | ❌ | ❌ |
+/// | `.defaultOnFailure` | ``defaultOnFailure(wrapped:defaultValue:)`` | ``defaultOnFailure(wrapped:defaultValue:)`` | ``defaultOnFailure(wrapped:defaultValue:)`` | ❌ | ``defaultOnFailure(wrapped:defaultValue:)`` | ❌ |
 ///
 /// | | `[K: V]` | `[K: V?]` | `[K: V]?` | `[K: V?]?` |
 /// |---|---|---|---|---|
 /// | `.strict` | ``strictRequired(type:)`` | ``strictRequired(type:)`` | ``strictOptional(wrapped:)`` | ``strictOptional(wrapped:)`` |
 /// | `.nilOnFailure` | ❌ | ``dictionaryValuePadding(key:value:)`` | ❌ | ``dictionaryValuePaddingOptional(key:value:)`` |
 /// | `.dropOnFailure` | ``dictionaryDropOnFailure(key:value:)`` | ❌ | ❌ | ❌ |
+/// | `.defaultOnFailure` | ``defaultOnFailure(wrapped:defaultValue:)`` | ❌ | ``defaultOnFailure(wrapped:defaultValue:)`` | ❌ |
+///
+/// (`.defaultOnFailure` additionally requires the property to carry a
+/// written initializer — the default value the plan falls back to.)
 ///
 /// Holding a `DecodingPlan` is therefore a proof of validity: by the time
 /// `buildInitFromDecoder` calls ``decodingLine(name:)``, there is nothing
@@ -54,6 +59,18 @@ enum DecodingPlan {
     /// type is the wrapped part). Absence decodes as `nil`, but a
     /// present-and-broken value throws.
     case strictOptional(wrapped: TypeSyntax)
+
+    /// `self.x = LenientDecoding.nilOnFailure(W.self, in:forKey:decoder:) ?? default`
+    ///
+    /// `@DefaultOnFailure` — whole-value leniency through the same runtime
+    /// helper as ``nilOnFailureValue(wrapped:)``, with the property's
+    /// initializer value substituted where that plan would store `nil`.
+    /// `wrapped` is the type to decode as one value: the wrapped type for
+    /// `T?`, otherwise the property's full type (`T`, `[E]`, `[K: V]`, and
+    /// their optional outers — a collection is decoded strictly, so one
+    /// failed element falls back to the whole default). `defaultValue` is
+    /// the initializer expression, rendered verbatim after `??`.
+    case defaultOnFailure(wrapped: TypeSyntax, defaultValue: ExprSyntax)
 
     /// `self.x = LenientDecoding.nilOnFailure(W.self, in:forKey:decoder:)`
     ///
@@ -143,6 +160,9 @@ extension DecodingPlan {
 
         case .dictionaryDropOnFailure(let key, let value):
             return "self.\(name) = LenientDecoding.dropOnFailure(\(key.trimmed).self, \(value.trimmed).self, in: container, forKey: .\(name), decoder: decoder)"
+
+        case .defaultOnFailure(wrapped: let wrapped, defaultValue: let value):
+            return "self.\(name) = LenientDecoding.nilOnFailure(\(wrapped.trimmed).self, in: container, forKey: .\(name), decoder: decoder) ?? \(value.trimmedDescription)"
         }
     }
 }

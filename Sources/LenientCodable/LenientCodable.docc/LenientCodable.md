@@ -28,6 +28,7 @@ The one-sentence philosophy: **lenient about values, strict about structure — 
 |---|---|---|---|
 | *(none)* / ``NilOnFailure()`` | `T?`, `[T?]`, `[T?]?`, `[K: V?]`, `[K: V?]?` | `nil` exactly where it broke | never |
 | ``DropOnFailure()`` | `[T]`, `[K: V]` | element/entry removed | never |
+| ``DefaultOnFailure()`` | `T`, `T?`, `[T]`, `[T]?`, `[K: V]`, `[K: V]?` — with a written default (`= …`) | the property's default value | never |
 | ``Strict()`` | any type | throws | **yes — the only way** |
 
 Dictionary keys convert from JSON object keys through `LenientDictionaryKey` (`String` and `Int` conform out of the box; a `RawRepresentable` enum opts in with one line). A key that fails to convert always drops its entry — a key has no nil-shaped hole to pad.
@@ -50,4 +51,5 @@ log stream --predicate 'subsystem == "LenientCodable"' --level error
 
 - ``NilOnFailure()``
 - ``DropOnFailure()``
+- ``DefaultOnFailure()``
 - ``Strict()``

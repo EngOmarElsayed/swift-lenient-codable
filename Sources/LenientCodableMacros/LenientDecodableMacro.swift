@@ -215,10 +215,12 @@ private extension LenientDecodableMacro {
    /// The full matrix, including which plan or diagnostic each cell
    /// produces, is documented on `DecodingPlan`. Longhand types
    /// (`Optional<T>`, `Array<T>`, `Dictionary<K, V>`) short-circuit to
-   /// `sugarSyntaxRequired` before any strategy is considered. The lenient
-   /// strategies also reject optional dictionary keys (`[K?: V]`) via
-   /// `diagnoseOptionalDictionaryKey` before entering their shape switch;
-   /// `@Strict` is exempt and decodes whatever the key type is.
+   /// `sugarSyntaxRequired` before any strategy is considered. The
+   /// per-element lenient strategies also reject optional dictionary keys
+   /// (`[K?: V]`) via `diagnoseOptionalDictionaryKey` before entering their
+   /// shape switch; `@Strict` and `@DefaultOnFailure` are exempt — both
+   /// decode the whole collection with synthesized behavior, whatever the
+   /// key type is.
    ///
    /// Diagnostics anchor at the property's annotation when one was written,
    /// else at the type annotation — an implicit-strategy error should point
@@ -414,6 +416,66 @@ private extension LenientDecodableMacro {
                        ].compactMap { $0 }))
                    hadError = true
                    
+               case .unsupportedLonghand:
+                   break // handled above
+               }
+           case .defaultOnFailure:
+               guard let defaultValue = properties[index].sourceBinding.initializer?.value else {
+                   context.diagnose(Diagnostic(
+                       node: anchor,
+                       message: LenientDiagnostic.requiresDefaultValue))
+                   hadError = true
+                   continue
+               }
+
+               switch shape {
+               case .plain(let typeSyntax):
+                   properties[index].plan = .defaultOnFailure(wrapped: typeSyntax, defaultValue: defaultValue)
+
+               case .optional:
+                   context.diagnose(Diagnostic(
+                       node: anchor,
+                       message: LenientDiagnostic.redundantOptionalValue,
+                       fixIts: [LenientFixItHelperMethods.makePlain(sourceBinding)].compactMap { $0 }))
+                   properties[index].plan = .defaultOnFailure(wrapped: properties[index].type, defaultValue: defaultValue)
+
+               case .array, .dictionary:
+                   properties[index].plan = .defaultOnFailure(wrapped: properties[index].type, defaultValue: defaultValue)
+
+               case .optionalArray(let element):
+                   context.diagnose(Diagnostic(
+                       node: anchor,
+                       message: LenientDiagnostic.redundantOptionalValue,
+                       fixIts: [LenientFixItHelperMethods.makePlainArray(sourceBinding, element: element)].compactMap { $0 }))
+                   properties[index].plan = .defaultOnFailure(wrapped: properties[index].type, defaultValue: defaultValue)
+
+               case .optionalDictionary(let key, let value):
+                   context.diagnose(Diagnostic(
+                       node: anchor,
+                       message: LenientDiagnostic.redundantOptionalValue,
+                       fixIts: [LenientFixItHelperMethods.makePlainDictionary(sourceBinding, key: key, value: value)].compactMap { $0 }))
+                   properties[index].plan = .defaultOnFailure(wrapped: properties[index].type, defaultValue: defaultValue)
+
+               case .arrayOfOptionals(let element), .optionalArrayOfOptionals(let element):
+                   context.diagnose(Diagnostic(
+                       node: anchor,
+                       message: LenientDiagnostic.defaultRequiresNonOptionalElements,
+                       fixIts: [
+                           LenientFixItHelperMethods.makePlainArray(sourceBinding, element: element),
+                           annotationFixIt("NilOnFailure", annotationNode: annotationNode, sourceDecl: sourceDecl),
+                       ].compactMap { $0 }))
+                   hadError = true
+
+               case .dictionaryOfOptionalValues(let key, let value), .optionalDictionaryOfOptionalValues(let key, let value):
+                   context.diagnose(Diagnostic(
+                       node: anchor,
+                       message: LenientDiagnostic.defaultRequiresNonOptionalValues,
+                       fixIts: [
+                           LenientFixItHelperMethods.makePlainDictionary(sourceBinding, key: key, value: value),
+                           annotationFixIt("NilOnFailure", annotationNode: annotationNode, sourceDecl: sourceDecl),
+                       ].compactMap { $0 }))
+                   hadError = true
+
                case .unsupportedLonghand:
                    break // handled above
                }

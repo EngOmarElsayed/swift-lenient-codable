@@ -19,6 +19,7 @@ let testMacros: [String: Macro.Type] = [
     "NilOnFailure": MarkerMacro.self,
     "DropOnFailure": MarkerMacro.self,
     "Strict": MarkerMacro.self,
+    "DefaultOnFailure": MarkerMacro.self,
 ]
 #endif
 
